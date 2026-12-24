@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NPS 투자레이더</title>
+<style>
+:root{color-scheme:light;--ink:#14283d;--sub:#4b5e72;--line:#d7e2e7;--paper:#f4f7f7;--accent:#12574e}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Malgun Gothic",system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:clamp(18px,5vw,56px)}header{background:#14283d;color:white;padding:clamp(24px,6vw,65px);border-radius:20px}h1{font-size:clamp(32px,6vw,58px);margin:4px 0;letter-spacing:-.06em}h2{font-size:23px;margin:0 0 12px}p{margin:8px 0}.date{color:#b5e6d8}section{background:white;border:1px solid var(--line);border-radius:16px;margin-top:20px;padding:clamp(16px,3vw,28px)}.tools,.sources{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:grid;gap:3px;font-size:14px}.tools label:first-child{flex:1;min-width:min(100%,230px)}.tools label:last-child{min-width:min(100%,170px)}input,select{font:inherit;color:inherit;border:1px solid #9eafb9;border-radius:8px;padding:9px;background:white}.table{overflow:auto}table{width:100%;min-width:727px;border-collapse:collapse;font-variant-numeric:tabular-nums}caption{text-align:left;padding:8px 0;color:var(--sub)}th,td{padding:12px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-size:13px;background:#edf4f3}td small{display:block;color:var(--sub)}a{color:var(--accent);font-weight:bold}.positive{color:#12574e}.negative{color:#a13337}.muted{color:var(--sub);font-size:14px}footer{margin-top:15px}.sources a{padding:8px 13px;border-radius:8px;background:#edf4f3}
+</style>
+<main>
+<header><p class="date">국민연금 · 미국 SEC 13F</p><h1>NPS 투자레이더</h1><p>2026년 3분기 보유 현황과 직전 분기 비교</p><p class="date">보유 기준 2026.09.30 · 공시 2026.11.12</p></header>
+<section><h2>분기 비교 브리핑</h2><p>엔비디아는 보유량이 198,724주 늘었고, 브로드컴은 49,501주 늘었지만 평가액은 약 2.38억 달러 줄었습니다.</p><p class="muted">13F는 분기 말 보유 스냅샷입니다. 평가액은 주가에도 영향을 받으며, 실제 순매수 금액이나 주간 거래는 13F로 확인할 수 없습니다.</p></section>
+<section aria-labelledby="holdings"><h2 id="holdings">미국 신고 보유 종목</h2><div class="tools"><label>종목 검색<input id="query" type="search" placeholder="한글명, 티커, CUSIP"></label><label>정렬<select id="sort"><option value="value">3분기 평가액 높은 순</option><option value="shares">3분기 수량 많은 순</option><option value="delta">보유 증가 주식 수 순</option><option value="valueDelta">평가액 증가 순</option><option value="ticker">티커 가나다·ABC 순</option></select></label></div>
+<div class="table" tabindex="0" aria-label="미국 보유 현황 표"><table><caption id="count" aria-live="polite"></caption><thead><tr><th scope="col">종목 · CUSIP</th><th scope="col">3분기 보유량</th><th scope="col">전분기 대비 (주)</th><th scope="col">3분기 평가액 (USD)</th><th scope="col">평가액 변화 (USD)</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">공시에서 대조한 9개 종목·주식 종류입니다. 전체 보유 목록은 SEC 원문에서 확인할 수 있습니다.</p></section>
+<section><h2>공식 공시</h2><p class="muted">국내 지분 공시는 DART에서 확인할 수 있습니다. 국내 보유 데이터와 다른 기관 데이터는 이 버전에 아직 연결되지 않았습니다.</p><div class="sources"><a href="https://www.sec.gov/Archives/edgar/data/1608046/000119312526456954/xslForm13F_X02/60568.xml">SEC 3분기 보유 원문 ↗</a><a href="https://www.sec.gov/Archives/edgar/data/1608046/000119312526347818/xslForm13F_X02/56942.xml">SEC 2분기 보유 원문 ↗</a><a href="https://dart.fss.or.kr/">DART 국내 공시 ↗</a></div></section>
+</main>
+<script>
+const holdings = [
+  {
+    "ticker": "MSFT",
+    "ko": "마이크로소프트",
+    "name": "MICROSOFT CORP",
+    "cusip": "594918104",
+    "value": 7856216499,
+    "shares": 15317248,
+    "priorValue": 5684729680,
+    "priorShares": 15239745
+  },
+  {
+    "ticker": "NVDA",
+    "ko": "엔비디아",
+    "name": "NVIDIA CORPORATION",
+    "cusip": "67066G104",
+    "value": 11654995331,
+    "shares": 51033345,
+    "priorValue": 10171499316,
+    "priorShares": 50834621
+  },
+  {
+    "ticker": "AAPL",
+    "ko": "애플",
+    "name": "APPLE INC",
+    "cusip": "037833100",
+    "value": 10546150291,
+    "shares": 31668219,
+    "priorValue": 9120026489,
+    "priorShares": 31517924
+  },
+  {
+    "ticker": "AMZN",
+    "ko": "아마존",
+    "name": "AMAZON COM INC",
+    "cusip": "023135106",
+    "value": 5253275179,
+    "shares": 21084789,
+    "priorValue": 4998167363,
+    "priorShares": 20970745
+  },
+  {
+    "ticker": "GOOG",
+    "ko": "알파벳 C",
+    "name": "ALPHABET INC",
+    "cusip": "02079K107",
+    "value": 3612916309,
+    "shares": 10603147,
+    "priorValue": 3727875298,
+    "priorShares": 10550690
+  },
+  {
+    "ticker": "GOOGL",
+    "ko": "알파벳 A",
+    "name": "ALPHABET INC",
+    "cusip": "02079K305",
+    "value": 4532127482,
+    "shares": 13171726,
+    "priorValue": 4680938399,
+    "priorShares": 13098297
+  },
+  {
+    "ticker": "META",
+    "ko": "메타",
+    "name": "META PLATFORMS INC",
+    "cusip": "30303M102",
+    "value": 3533591113,
+    "shares": 4872709,
+    "priorValue": 2732448252,
+    "priorShares": 4850873
+  },
+  {
+    "ticker": "AVGO",
+    "ko": "브로드컴",
+    "name": "BROADCOM INC",
+    "cusip": "11135F101",
+    "value": 3393326316,
+    "shares": 9662366,
+    "priorValue": 3631259754,
+    "priorShares": 9612865
+  },
+  {
+    "ticker": "TSLA",
+    "ko": "테슬라",
+    "name": "TESLA INC",
+    "cusip": "88160R101",
+    "value": 2152127730,
+    "shares": 6065578,
+    "priorValue": 2532853621,
+    "priorShares": 6022001
+  }
+];
+const number = new Intl.NumberFormat('ko-KR');
+const signed = new Intl.NumberFormat('ko-KR', { signDisplay: 'exceptZero' });
+const rows = document.getElementById('rows');
+const query = document.getElementById('query');
+const sort = document.getElementById('sort');
+function changes(row) {
+  return { delta: row.shares - row.priorShares, valueDelta: row.value - row.priorValue };
+}
+function visibleRows(input, order) {
+  const term = input.trim().toLowerCase();
+  return holdings
+    .map(row => ({ ...row, ...changes(row) }))
+    .filter(row => [row.ticker, row.ko, row.name, row.cusip].some(value => value.toLowerCase().includes(term)))
+    .sort((a, b) => order === 'ticker' ? a.ticker.localeCompare(b.ticker) : b[order] - a[order]);
+}
+function changeCell(value) {
+  return '<td class="' + (value < 0 ? 'negative' : value > 0 ? 'positive' : '') + '">' + signed.format(value) + '</td>';
+}
+function render() {
+  const matches = visibleRows(query.value, sort.value);
+  document.getElementById('count').textContent = matches.length + ' / ' + holdings.length + '개 표시';
+  rows.innerHTML = matches.map(row => '<tr><td><b>' + row.ticker + '</b> · ' + row.ko +
+    '<small>' + row.cusip + '</small></td><td>' + number.format(row.shares) + '</td>' +
+    changeCell(row.delta) + '<td>' + number.format(row.value) + '</td>' + changeCell(row.valueDelta) + '</tr>'
+  ).join('') || '<tr><td colspan="5">검색 결과가 없습니다.</td></tr>';
+}
+query.addEventListener('input', render);
+sort.addEventListener('change', render);
+render();
+</script></html>
