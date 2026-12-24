@@ -350,6 +350,37 @@ def us_history(ps):
     return out
 
 
+def streak(h, ok):
+    """최근 값부터 거꾸로, 앞 값과 비교해 ok(앞 값, 값)이 이어진 횟수"""
+    n = 0
+    for i in range(len(h) - 1, 0, -1):
+        if not h[i - 1] or not h[i] or not ok(h[i - 1], h[i]):
+            break
+        n += 1
+    return n
+
+
+def steady_us(hist, value, name, sign):
+    """3분기 이상 이어서 주식 수를 1% 넘게 늘리거나 줄인 5천만 달러 이상 종목. [(이름, 횟수, 처음, 지금, 평가액)]"""
+    out = []
+    for c, h in hist.items():
+        n = streak(h, lambda a, b: (b / a - 1) * sign > .01)
+        if n >= 3 and value.get(c, 0) >= 5e7:
+            out.append((name[c], n, h[-n - 1], h[-1], value[c]))
+    return sorted(out, key=lambda x: (-x[1], -x[4]))
+
+
+def steady_kr(years, hold, sign):
+    """3년 이상 이어서 연말 지분율이 0.1%p 이상 늘거나 준 1천억 원 이상 종목"""
+    out = []
+    for name, eok, _, now in hold:
+        h = [y.get(name) for y in years]
+        n = streak(h, lambda a, b: round((b - a) * sign, 2) >= .1)
+        if n >= 3 and eok >= 1000:
+            out.append((name, n, h[-n - 1], now, eok))
+    return sorted(out, key=lambda x: (-x[1], -x[4]))
+
+
 def growth(rows):
     return {x['c']: (x['s'] / x['s0'] - 1) * 100 for x in rows if x['s'] and x['s0']}
 
@@ -413,6 +444,9 @@ def render():
     # 자세히 보기 화면
     hp = ps[-QUARTERS:]
     hist = us_history(hp)
+    value, label = {x['c']: x['v'] for x in rows}, {x['c']: nm(x) for x in rows}
+    us_up, us_down = (steady_us(hist, value, label, s) for s in (1, -1))
+    us_items = lambda L: items([(n, sgn((b / a - 1) * 100, 0), 'up' if b > a else 'down', f'{k}분기 연속') for n, k, a, b, _ in L])
     D = [[x['c'], title(x['n']), *(names.get(x['c']) or ['', '']), x['v'], x['s'], x['v0'], x['s0'], x['f'], hist.get(x['c'], [])] for x in rows]
     notes = []
     for f, msg in (('s', '주식 수가 배수로 바뀌고 주가가 그만큼 움직여 주식분할로 보입니다. 분할을 반영해 비교했습니다.'),
@@ -423,6 +457,7 @@ def render():
             notes.append(f'<dt>{esc(", ".join(who))}</dt><dd>{msg}</dd>')
     us = fill((ROOT / 'templates/us.html').read_text(encoding='utf-8'),
               quarter=quarter(cur), filed=day(meta[cur]['filed']), total=f'{T / 1e8:,.0f}', count=sum(x['v'] > 0 for x in rows),
+              up=us_items(us_up), down=us_items(us_down), nup=len(us_up), ndown=len(us_down),
               notes=''.join(notes) or '<dd>이번 분기에는 없습니다.</dd>', url=meta[cur]['url'], url0=meta[prev]['url'],
               label=quarter(cur), label0=quarter(prev), quarters=json.dumps([quarter(p) for p in hp], ensure_ascii=False),
               data=json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
@@ -468,6 +503,7 @@ def render():
     top = max(gap, key=lambda x: x[3]); low = min(gap, key=lambda x: x[3])
     mx = max(max(w, t) for _, w, t, _ in gap)
     target = ''.join(f'<div class="g"><b>{a}</b><i><u style="width:{w / mx * 100:.1f}%"></u><s style="left:{t / mx * 100:.1f}%"></s></i><span>{w:.1f}%</span><span>{t:.1f}%</span><span>{"비슷" if abs(d) < .5 else sgn(d, 1, "%p")}</span></div>' for a, w, t, d in gap)
+    kr_up = render_kr(y1, hold, kc)
     page = fill((ROOT / 'templates/index.html').read_text(encoding='utf-8'),
                 asof=f'{y}년 {mo}월 말 기준', total=f'{S:,.0f}',
                 line1=f'{lab(m0)}보다 <b>{abs(S - S0):,.0f}조 원({abs(S / S0 - 1) * 100:.1f}%)</b> {ud(S - S0)}. 국내 {sgn(K - K0, 0, "조")}, 해외 {sgn(F - F0, 0, "조")} 원입니다.',
@@ -478,13 +514,13 @@ def render():
                 kbg='var(--up)' if K > K0 else 'var(--down)', fbg='var(--u1)' if F > F0 else 'var(--d1)',
                 held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krq=quarter(kr_periods()[-1]), kry=y1, krheld=items([(n, f'{w:.1f}%', '', '') for n, _, w, _ in hold[:5]]),
                 krmore=items(krl(1)), krless=items(krl(-1)),
+                usup=us_items(us_up[:5]), krup=kr_up,
                 still=f'{still:.0f}', flip=f'<li>두 분기 모두 크게 움직인 {flip}은 방향이 서로 반대였습니다. 한 분기 변화만 보고 판단하기는 어렵습니다.</li>' if flip else '', filed=day(meta[cur]['filed']), qend=day(cur),
                 year=ty, target=target, tsrc=MEET_URL,
                 next=f' {int(ty) + 1}년 목표는 {", ".join(f"{a} {v:.1f}%" for a, v in nxt.items())}입니다(보건복지부 발표).' if nxt else '',
                 usbars=bars(dv[:3] + dv[-3:], '억 달러'),
                 ustot=f'{T / 1e8:,.0f}억 달러, 지난 분기보다 {sgn((T / T0 - 1) * 100)}',
                 url=meta[cur]['url'], krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'))
-    render_kr(y1, hold, kc)
     (ROOT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
     return doubts
 
@@ -493,6 +529,8 @@ def render_kr(y1, hold, changes):
     ys = sorted(int(p.stem) for p in KRY.glob('*.csv'))[-5:]
     years = [{r[0]: r[3] for r in read_kr_year(y)} for y in ys]
     before = years[-2]
+    kr_items = lambda L: items([(n, sgn(b - a, 2, '%p'), 'up' if b > a else 'down', f'{k}년 연속') for n, k, a, b, _ in L])
+    up, down = (steady_kr(years, hold, s) for s in (1, -1))
     P = kr_periods()
     known = {c: v for p in P[:-1] for c, v in read_kr(p).items()}
     each = [read_kr(p) for p in P[-QUARTERS - 1:]]
@@ -501,8 +539,10 @@ def render_kr(y1, hold, changes):
     page = fill((ROOT / 'templates/kr.html').read_text(encoding='utf-8'), year=y1, year0=y1 - 1, count=f'{len(hold):,}', total=f'{sum(r[1] for r in hold) / 1e4:,.0f}',
                 quarter=quarter(P[-1]), reports=len(reports), krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'),
                 hold=dump([[*r, before.get(r[0]), [y.get(r[0]) for y in years]] for r in hold]), rep=dump(reports),
+                up=kr_items(up), down=kr_items(down), nup=len(up), ndown=len(down),
                 years=dump([f'{y}년 말' for y in ys]), quarters=dump([quarter(p) for p in P[-QUARTERS - 1:]]))
     (ROOT / 'kr.html').write_text(page, encoding='utf-8', newline='\n')
+    return kr_items(up[:5])
 
 
 def main():

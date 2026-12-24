@@ -65,6 +65,7 @@ footer .wrap{display:grid;grid-template-columns:1.6fr 1fr;gap:24px 56px}footer p
 .fold>summary:hover{background:var(--wash)}.fold section{padding-top:0;padding-bottom:44px}.fold .inout{margin-top:0}.fold .move{margin-top:18px}footer{margin-top:0}
 .trend{margin-top:16px;max-width:680px}.trend b{display:block;margin-bottom:4px}.tl{display:grid;grid-template-columns:7em minmax(30px,1fr) 7.5em 6.5em;gap:12px;align-items:center;padding:3px 0;font-variant-numeric:tabular-nums}.tl i{height:12px;background:#8b99a8;border-radius:0 4px 4px 0;display:block}.tl span:nth-child(n+3){text-align:right;white-space:nowrap}.tl .na{grid-column:2/-1;text-align:left!important;color:var(--sub)}
 @media(max-width:820px){.tl{grid-template-columns:6.2em minmax(16px,1fr) auto 4.6em;gap:7px;font-size:14px}}
+.steady ul{list-style:none;margin:0;padding:0;font-size:15px}.steady li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;font-variant-numeric:tabular-nums}.steady small{color:var(--sub);font-size:13px;margin-left:7px;white-space:nowrap}.steady{display:grid;grid-template-columns:1fr 1fr;gap:28px 64px;margin-top:18px}@media(max-width:820px){.steady{grid-template-columns:minmax(0,1fr)}}
 </style></head><body>
 <div class="wrap top"><a href="index.html" class="us-back" style="color:inherit"><b>형우전용 NPS 투자레이더 요약으로</b></a><span>[[quarter]], [[filed]] 공시</span></div>
 <header class="wrap lead"><h1>국민연금의 미국 주식<br>[[total]]억 달러</h1><ul class="sumry" id="sum"></ul></header>
@@ -74,6 +75,8 @@ footer .wrap{display:grid;grid-template-columns:1.6fr 1fr;gap:24px 56px}footer p
 <div class="wrap"><p class="note" id="cap"></p></div>
 <details class="fold"><summary><div class="wrap">많이 늘리고 줄인 종목</div></summary><section class="wrap"><p class="note">지난 분기 평가액이 3천만 달러 이상이던 종목 중에서 골랐습니다. 주식분할과 합병으로 수량만 달라진 종목은 뺐습니다.</p>
 <div class="move"><div><h3>많이 늘린 종목</h3><div id="ups"></div></div><div><h3>많이 줄인 종목</h3><div id="downs"></div></div></div></section></details>
+<details class="fold"><summary><div class="wrap">꾸준히 늘리고 줄인 종목</div></summary><section class="wrap"><p class="note">3분기 이상 이어서 주식 수를 분기마다 1% 넘게 늘리거나 줄인 5천만 달러 이상 종목입니다. 오른쪽은 그동안 주식 수가 바뀐 폭이고, 주식분할은 반영했습니다.</p>
+<div class="steady"><div><h3>꾸준히 늘린 [[nup]]종목</h3>[[up]]</div><div><h3>꾸준히 줄인 [[ndown]]종목</h3>[[down]]</div></div></section></details>
 <details class="fold"><summary><div class="wrap">새로 등장하거나 빠진 종목</div></summary><div class="inout"><div class="wrap"><div><h3 id="nh"></h3><ul id="news"></ul></div><div><h3 id="xh"></h3><ul id="exits"></ul></div>
 <div><h3>숫자만 보면 오해하기 쉬운 종목</h3><dl>[[notes]]</dl></div></div></div></details>
 <details id="allbox" class="fold"><summary><div class="wrap">전체 [[count]]종목 찾아보기</div></summary><section class="wrap" id="all"><div class="tools"><input id="q" type="search" aria-label="종목 검색" placeholder="종목명, 티커, CUSIP으로 찾기"><div class="seg" id="flt" role="group" aria-label="표 거르기"><button data-f="all" aria-pressed="true">전체</button><button data-f="up" aria-pressed="false">늘림</button><button data-f="down" aria-pressed="false">줄임</button><button data-f="new" aria-pressed="false">새로 등장</button><button data-f="out" aria-pressed="false">빠짐</button></div></div>
