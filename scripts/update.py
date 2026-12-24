@@ -14,6 +14,7 @@ NPS = 'https://fund.nps.or.kr'
 FUND_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0016M0.do'
 KR_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0003M0.do'
 BOARD_URL = NPS + '/impa/edwmpblnt/getOHEF0001M0.do?cat=QUA'
+MEET_URL = NPS + '/impa/edwmpblnt/getOHEF0011M0.do?menuId=MN24000637'
 AGENT = 'Mozilla/5.0 (compatible; NPS-Radar)'
 ASSETS = ['국내주식', '국내채권', '해외주식', '해외채권', '대체투자', '단기자금']
 esc = html.escape
@@ -32,7 +33,9 @@ def get(url, agent, form=None):
     data = urllib.parse.urlencode(form).encode() if form else None
     req = urllib.request.Request(url, data=data, headers={'User-Agent': agent})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+        body = r.read()
+        get.name = urllib.parse.unquote(r.headers.get('Content-Disposition') or '')
+        return body
 
 
 # ---------- 자료 받기 ----------
@@ -193,6 +196,57 @@ def fetch_kr_year():
 def read_kr_year(y):
     with open(KRY / f'{y}.csv', encoding='utf-8', newline='') as fp:
         return [[r['name'], float(r['eok']), float(r['weight']), float(r['stake'])] for r in csv.DictReader(fp)]
+
+
+def parse_target(pdf):
+    """기금운용현황 보고서의 '기금운용계획상 'YY년말 비중' 칸을 읽는다. (연도, {자산: 비중})"""
+    from pypdf import PdfReader
+    money, pct = r'\d{1,3}(?:,\d{3})*', r'\d{1,2}\.\d'
+    for page in PdfReader(io.BytesIO(pdf)).pages:
+        t = re.sub(r'\s+', '', page.extract_text())
+        y = re.search(r"기금운용계획상\D{0,2}(\d\d)년말비중", t)
+        if not y:
+            continue
+        out, t = {}, t[y.end():]
+        for name, label in (('국내주식', '국내주식'), ('해외주식', '해외주식'), ('국내채권', '국내채권'), ('해외채권', '해외채권'), ('대체투자', '대체투자')):
+            r = re.search(rf'{label}(?:\d\))?({money})({pct})({money})({pct})[△▲−–-]?{money}[△▲−–-]?((?:{pct}|0)+?)(?=[가-힣])', t)
+            if not r:
+                raise RuntimeError(f'목표 비중 표에서 {name} 줄을 읽지 못했습니다')
+            move = abs(float(r[4]) - float(r[2]))  # 숫자가 붙어 나와서 증감 값으로 나눌 자리를 찾는다
+            fit = [m[2] for m in (re.fullmatch(rf'(\d{{{n}}}\.\d)({pct})', r[5]) for n in (1, 2)) if m and abs(float(m[1]) - move) < .11]
+            if len(fit) != 1:
+                raise RuntimeError(f'목표 비중 표에서 {name} 숫자를 나누지 못했습니다: {r[5]}')
+            out[name] = float(fit[0])
+        if abs(sum(out.values()) - 100) > .15:
+            raise RuntimeError(f'목표 비중 합계가 100%가 아닙니다: {out}')
+        return 2000 + int(y[1]), out
+    raise RuntimeError('기금운용현황 보고서에서 목표 비중 표를 찾지 못했습니다')
+
+
+def fetch_target():
+    """기금운용위원회 회의자료가 새로 올라오면 그 안의 기금운용현황 보고서에서 목표 비중을 읽는다."""
+    tg = load('targets.json')
+    t = re.sub(r'<!--.*?-->', '', get(MEET_URL, AGENT).decode('utf-8'), flags=re.S)
+    posts = [(m[1], m[2]) for tr in re.findall(r'<tr.*?</tr>', t, re.S) if '회의자료' in tr for m in [re.search(r"fnc_goBbsDetail\('(\w+)',\s*'(\w+)'\)", tr)] if m]
+    if not posts:
+        raise RuntimeError('기금운용위원회 회의자료 목록을 읽지 못했습니다')
+    changed = []
+    for sn, board in sorted(p for p in posts if p[0] > tg['checked']):
+        d = get(NPS + '/impa/edwmpblnt/getOHEF0012M0.do', AGENT, {'pstId': sn, 'hmpgBbsCd': board, 'pageIndex': 1}).decode('utf-8')
+        files = list(dict.fromkeys(re.findall(r"ncAtchFileDownload\('(\w+)',\s*'(\d+)'\)", d)))
+        if not files:
+            raise RuntimeError('기금운용위원회 회의자료의 첨부파일을 찾지 못했습니다')
+        for a, b in files:
+            time.sleep(0.5)
+            pdf = get(f'{NPS}/fileDown.do?atchFileId={a}&atchFileSn={b}', AGENT)
+            if '기금운용현황' in get.name.replace(' ', ''):
+                y, w = parse_target(pdf)
+                if tg['years'].get(str(y)) != w:
+                    tg['years'][str(y)] = w; changed.append(y)
+        tg['checked'] = sn
+    if tg != load('targets.json'):
+        save('targets.json', tg)
+    return sorted(set(changed))
 
 
 # ---------- 분기 비교 ----------
@@ -364,9 +418,11 @@ def render():
     lab = lambda a: (f'{a[:4]}년 ' if a[:4] != m[:4] else '') + f'{int(a[5:])}월 말'
     ud = lambda v: '늘었습니다' if v > 0 else '줄었습니다'
     allf = fund[m]['전체']
+    ty = m[:4] if m[:4] in tg['years'] else max(tg['years'])  # 총액 자료와 같은 해의 목표
+    nxt = tg['years'].get(str(int(ty) + 1))
     gap = []
     for a in ('국내주식', '해외주식', '국내채권', '해외채권', '대체투자'):
-        w, t = fund[m][a] / allf * 100, tg['weights'][a]
+        w, t = fund[m][a] / allf * 100, tg['years'][ty][a]
         d = round(w - t, 1)
         gap.append((a, w, t, d))
     top = max(gap, key=lambda x: x[3]); low = min(gap, key=lambda x: x[3])
@@ -375,7 +431,7 @@ def render():
     page = fill((ROOT / 'templates/index.html').read_text(encoding='utf-8'),
                 asof=f'{y}년 {mo}월 말 기준', total=f'{S:,.0f}',
                 line1=f'{lab(m0)}보다 <b>{abs(S - S0):,.0f}조 원({abs(S / S0 - 1) * 100:.1f}%)</b> {ud(S - S0)}. 국내 {sgn(K - K0, 0, "조")}, 해외 {sgn(F - F0, 0, "조")} 원입니다.',
-                line2=f'새 목표와 비교하면 <b>{top[0]}은 {top[3]:.1f}%p 많고</b>, {low[0]}은 {-low[3]:.1f}%p 적습니다.',
+                line2=f'{ty}년 목표와 비교하면 <b>{top[0]}은 {top[3]:.1f}%p 많고</b>, {low[0]}은 {-low[3]:.1f}%p 적습니다.',
                 line3=f'미국에서는 <b>{esc(held[0][0])}, {esc(held[1][0])}, {esc(held[2][0])}</b>에 가장 많이 넣었습니다.',
                 k=f'{K:.3f}', f=f'{F:.3f}', kt=f'{K:,.0f}', ft=f'{F:,.0f}',
                 kc=f'{lab(m0)}보다 {sgn((K / K0 - 1) * 100)}', fc=f'{lab(m0)}보다 {sgn((F / F0 - 1) * 100)}',
@@ -383,7 +439,8 @@ def render():
                 held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krq=quarter(kr_periods()[-1]), kry=y1, krheld=items([(n, f'{w:.1f}%', '', '') for n, _, w, _ in hold[:5]]),
                 krmore=items(krl(1)), krless=items(krl(-1)),
                 still=f'{still:.0f}', flip=f'<li>두 분기 모두 크게 움직인 {flip}은 방향이 서로 반대였습니다. 한 분기 변화만 보고 판단하기는 어렵습니다.</li>' if flip else '', filed=day(meta[cur]['filed']), qend=day(cur),
-                year=tg['year'], target=target, tsrc=tg['source'],
+                year=ty, target=target, tsrc=MEET_URL,
+                next=f' {int(ty) + 1}년 목표는 {", ".join(f"{a} {v:.1f}%" for a, v in nxt.items())}입니다(보건복지부 발표).' if nxt else '',
                 usbars=bars(dv[:3] + dv[-3:], '억 달러'),
                 ustot=f'{T / 1e8:,.0f}억 달러, 지난 분기보다 {sgn((T / T0 - 1) * 100)}',
                 url=meta[cur]['url'], krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'))
@@ -428,6 +485,7 @@ def main():
         errors.append(f'국민연금: {type(e).__name__}: {e}')
     newkr = False
     for name, fn in (('국내 지분율', lambda: [f'{quarter(p)} 국내 지분율' for p in fetch_kr()]),
+                     ('목표 비중', lambda: [f'{y}년 목표 비중' for y in fetch_target()]),
                      ('국내 보유 종목', lambda: [f'{y}년 말 국내 보유 종목' for y in fetch_kr_year()])):
         try:
             n = fn(); news += n; newkr = newkr or bool(n)
