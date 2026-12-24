@@ -277,6 +277,19 @@ def key(name):
     return n.replace(' ', '')
 
 
+def split_ratio(r, p):
+    """주식 수 배수 r과 주가 배수 p로 분할 배수를 추정한다. 분할이 아니면 0"""
+    if .53 < r < 1.9 or (p >= .75 if r > 1 else p <= 1.33):  # 분할이면 주가가 반대로 움직인다
+        return 0
+    ks = [k if r > 1 else 1 / k for k in (2, 3, 4, 5, 8, 10, 15, 20, 25, 30, 50)]
+    k = min(ks, key=lambda x: abs(r / x - 1))
+    off, fit = abs(r / k - 1), p * k  # fit: 분할을 뺀 주가 변화
+    big = max(k, 1 / k) >= 4  # 큰 배수는 우연히 나오기 어려워 매매가 조금 섞여도 분할로 본다
+    if (off < .02 and .4 < fit < 2.5) or (off < .06 and .85 < fit < 1.18) or (big and off < .06 and .4 < fit < 2.5) or (big and off < .25 and .6 < fit < 1.6):
+        return k
+    return 0
+
+
 def compare(cur, old, period):
     """[{c,n,v,s,v0,s0,f,o,k}] f: s=분할 추정, c=종목코드 변경, m=합병 등으로 비교 불가. o=지난 분기 종목코드, k=분할 배수"""
     was = {}
@@ -300,14 +313,15 @@ def compare(cur, old, period):
         f, split = flag.get(c, ''), 1
         if s and s0 and f != 'm':
             r, p = s / s0, (v / s) / (v0 / s0)
-            k = round(r) if r >= 1.9 else 1 / round(1 / r) if r <= .53 else 1
-            # 수량이 배수로 바뀌고 주가가 반대로 움직이면 분할. 수량만 크게 바뀐 것은 실제 매매로 흔하다
-            opposite = p < .75 if k > 1 else p > 1.33
-            if k != 1 and opposite and .4 < p * k < 2.5:
-                if abs(r / k - 1) < .06:
-                    s0, f, split = round(s0 * k), 's', k
-                elif max(v, v0) >= 5e7:
-                    f = 'm'; doubts.append(f'{n}: 주식 수가 {r:.2f}배, 주가가 {p:.2f}배로 바뀌었습니다. 분할과 매매가 섞였는지 확인해 주세요')
+            k = split_ratio(r, p)
+            if k:
+                s0, f, split = round(s0 * k), 's', k
+            elif not .1 < p < 10 or (r >= 1.9 and p < .6) or (r <= .53 and p > 1.7):
+                # 주식 수와 주가가 함께 크게 어긋난 경우. 신고서에 주식 수가 잘못 적힌 때도 있다
+                if not .1 < p < 10 or max(v, v0) >= 5e7:
+                    f = 'm'
+                if max(v, v0) >= 5e7:
+                    doubts.append(f'{n}: 주식 수가 {r:.2f}배, 주가가 {p:.2f}배로 바뀌었습니다. 분할과 매매가 섞였는지 확인해 주세요')
         out.append(dict(c=c, n=n, v=v, s=s, v0=v0, s0=0 if f == 'm' else s0, f=f, o=was.get(c, c), k=split))
     out.sort(key=lambda x: (-x['v'], -x['v0'], x['c']))
     t, t0 = sum(x['v'] for x in out), sum(x['v0'] for x in out)
