@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NPS 투자레이더</title><meta name="description" content="국민연금이 어디에 투자하는지, 무엇을 늘리고 줄였는지 한 화면에 요약합니다.">
+<title>형우전용 NPS 투자레이더</title><meta name="description" content="국민연금이 어디에 투자하는지, 무엇을 늘리고 줄였는지 한 화면에 요약합니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -28,13 +28,13 @@ footer{margin-top:56px;border-top:1px solid var(--line);padding:26px 0 50px;font
 @media(max-width:820px){.lead,.cols{grid-template-columns:minmax(0,1fr)}.map div,.map div:first-child{padding:12px 16px}.map b{font-size:18px}.map span{font-size:14px}.r{grid-template-columns:7.4em minmax(0,1fr) 6.2em;gap:6px}}
 @media(max-width:420px){.two{gap:0 20px;font-size:14px}}
 main>section{padding-top:52px}.cols{padding-top:0}.note{color:var(--sub);font-size:14.5px;margin:6px 0 0;max-width:46em}
-.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 52px;margin-top:22px}.pick.kr{grid-template-columns:repeat(2,minmax(0,1fr));max-width:calc(66.6% - 17px)}.pick h4{margin:0 0 6px;font-size:16px}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 52px;margin-top:22px}.brand{font-size:20px}.pick h4 small{font-weight:400}.pick h4{margin:0 0 6px;font-size:16px}
 .pick li{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:15.5px}.pick li span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}.pick small{color:var(--sub);font-size:13px;margin-left:7px;white-space:nowrap}
 .sub{font-size:18px;margin:34px 0 0}.wash{background:var(--wash);margin-top:52px;padding-block:36px}.wash ul{list-style:disc;padding-left:1.2em;max-width:52em;display:grid;gap:6px;margin-top:12px}
 .g{display:grid;grid-template-columns:5em minmax(0,1fr) 4.2em 4.2em 4.8em;gap:12px;align-items:center;padding:6px 0;font-variant-numeric:tabular-nums}.g span{text-align:right}.g i{position:relative;height:16px;display:block}.g u{position:absolute;inset:0 auto 0 0;background:#8b99a8;border-radius:0 4px 4px 0}.g s{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;background:var(--ink);box-shadow:0 0 0 2px #fff}.gh{font-size:14px;color:var(--sub)}.goal{margin-top:16px;max-width:860px}
 details{border-top:1px solid var(--line);margin-top:52px}summary{cursor:pointer;padding-block:18px;font-size:18px;font-weight:700;list-style:none}summary::-webkit-details-marker{display:none}summary .wrap{display:flex;justify-content:space-between}summary .wrap::after{content:"펼치기";font-size:15px;font-weight:400;color:var(--sub)}details[open]>summary .wrap::after{content:"접기"}summary:hover{background:var(--wash)}details .cols{padding-block:8px 44px}details+footer,.end+footer{margin-top:0}
-@media(max-width:820px){.pick,.pick.kr{grid-template-columns:minmax(0,1fr);max-width:none}.g{grid-template-columns:4.4em minmax(0,1fr) 3.4em 3.4em 4.2em;gap:7px;font-size:14.5px}}</style></head><body>
-<div class="wrap top"><b>NPS 투자레이더</b><span>[[asof]]</span></div>
+@media(max-width:820px){.pick{grid-template-columns:minmax(0,1fr)}.g{grid-template-columns:4.4em minmax(0,1fr) 3.4em 3.4em 4.2em;gap:7px;font-size:14.5px}}</style></head><body>
+<div class="wrap top"><b class="brand">형우전용 NPS 투자레이더</b><span>[[asof]]</span></div>
 <header class="wrap lead"><h1>국민연금의 주식<br>[[total]]조 원</h1><ul class="sumry"><li>[[line1]]</li><li>[[line2]]</li><li>[[line3]]</li></ul></header>
 <div class="map"><div style="flex:[[k]];background:[[kbg]];color:#fff"><b>국내주식 [[kt]]조 원</b><span>[[kc]]</span></div><div style="flex:[[f]];background:[[fbg]]"><b>해외주식 [[ft]]조 원</b><span>[[fc]]</span></div></div>
 <main>
@@ -42,13 +42,13 @@ details{border-top:1px solid var(--line);margin-top:52px}summary{cursor:pointer;
 <h3 class="sub">미국주식 <small>[[usq]] 말</small></h3>
 <div class="pick"><div><h4>가장 많이 담은 종목</h4>[[held]]</div><div><h4>주식 수를 많이 늘린 종목</h4>[[more]]</div><div><h4>주식 수를 많이 줄인 종목</h4>[[less]]</div></div>
 <a class="go" href="us.html">미국 종목 자세히 보기</a>
-<h3 class="sub">국내주식 <small>[[krb]]</small></h3>
-<div class="pick kr"><div><h4>지분율을 많이 늘린 종목</h4>[[krmore]]</div><div><h4>지분율을 많이 줄인 종목</h4>[[krless]]</div></div></section>
-<div class="wash"><div class="wrap"><h2>따라 하기 전에 알아둘 점</h2><ul><li>이미 지난 정보입니다. [[qend]] 보유 내역이 [[filed]]에야 공개됐고, 그사이 사고팔았는지는 알 수 없습니다.</li><li>미국 종목의 [[still]]%는 주식 수 변화가 1% 안쪽입니다. 종목을 고르기보다 시장 전체를 사는 방식에 가깝습니다.</li>[[flip]]<li>국민연금은 수십 년을 보고 채권과 대체투자까지 나눠 담습니다. 주식 몇 종목만 따라 하면 위험이 훨씬 커집니다.</li></ul></div></div>
+<h3 class="sub">국내주식</h3>
+<div class="pick"><div><h4>가장 많이 담은 종목 <small>[[kry]]년 말</small></h4>[[krheld]]</div><div><h4>지분율을 많이 늘린 종목 <small>[[krq]]</small></h4>[[krmore]]</div><div><h4>지분율을 많이 줄인 종목 <small>[[krq]]</small></h4>[[krless]]</div></div></section>
+<div class="wash"><div class="wrap"><h2>따라 하기 전에 알아둘 점</h2><ul><li>이미 지난 정보입니다. 미국 종목은 [[qend]] 보유 내역이 [[filed]]에야 공개됐고, 그사이 사고팔았는지는 알 수 없습니다.</li><li>미국 종목의 [[still]]%는 주식 수 변화가 1% 안쪽입니다. 종목을 고르기보다 시장 전체를 사는 방식에 가깝습니다.</li>[[flip]]<li>국민연금은 수십 년을 보고 채권과 대체투자까지 나눠 담습니다. 주식 몇 종목만 따라 하면 위험이 훨씬 커집니다.</li></ul></div></div>
 <section class="wrap"><h2>앞으로의 투자 방향</h2><p class="note">국민연금이 정한 [[year]]년 목표 비중과 지금 비중을 비교했습니다. 목표보다 많으면 줄일 여지가, 적으면 늘릴 여지가 있다는 뜻입니다. 허용 범위가 있어 곧바로 맞추지는 않습니다.</p>
 <div class="goal"><div class="g gh"><span></span><i></i><span>지금</span><span>목표</span><span>차이</span></div>[[target]]</div><p class="note">막대는 지금 비중, 검은 선은 목표입니다.</p></section>
-<details><summary><div class="wrap">평가액이 크게 바뀐 종목 보기</div></summary><div class="wrap cols"><section><h2>국내주식</h2><p class="amt">[[ktot]]</p><h3>종목별 변화<small>[[krb]]</small></h3>[[krbars]]</section><section><h2>미국주식</h2><p class="amt">[[ustot]]</p><h3>종목별 변화<small>[[usq]]</small></h3>[[usbars]]</section></div></details>
+<details><summary><div class="wrap">평가액이 크게 바뀐 미국 종목 보기</div></summary><div class="wrap cols"><section><h2>미국주식</h2><p class="amt">[[ustot]]</p><h3>종목별 변화<small>[[usq]]</small></h3>[[usbars]]</section></div></details>
 </main>
-<footer><div class="wrap"><p>총액은 국민연금 기금운용본부가 공개한 잠정치입니다. 국내 종목은 지분 5% 이상 종목을 에프앤가이드가 집계해 언론이 보도한 값이며 직접 고쳐 넣습니다. 미국주식은 해외주식 가운데 SEC에 신고한 부분입니다.</p><p>많이 늘리고 줄인 미국 종목은 평가액 5천만 달러 이상이면서, 주식 수 변화가 전체 중간값과 1.5%p 넘게 차이 나는 종목입니다. 주식분할과 합병으로 보이는 종목은 뺐습니다.</p><p>국민연금공단이 운영하는 사이트가 아니며, 투자를 권유하지 않습니다. 투자 판단과 책임은 본인에게 있습니다.</p>
-<a href="https://fund.nps.or.kr/oprtprcn/ivsmprcn/getOHED0016M0.do">기금운용본부 포트폴리오</a><a href="[[tsrc]]">목표 비중 발표</a><a href="[[krsrc]]">국내 종목 보도</a><a href="[[url]]">SEC 원문</a></div></footer>
+<footer><div class="wrap"><p>총액은 국민연금 기금운용본부가 공개한 잠정치입니다. 국내에서 많이 담은 종목은 해마다 한 번 공개되는 연말 기준 자료이고, 비중은 국내주식 안에서 차지하는 몫입니다. 국내 지분율은 5% 이상 가진 종목이 1%p 이상 바뀔 때 내는 보고를 바로 앞 보고와 비교한 값이라, 앞 보고가 오래전인 종목도 있습니다. 미국주식은 해외주식 가운데 SEC에 신고한 부분입니다.</p><p>많이 늘리고 줄인 미국 종목은 평가액 5천만 달러 이상이면서, 주식 수 변화가 전체 중간값과 1.5%p 넘게 차이 나는 종목입니다. 주식분할과 합병으로 보이는 종목은 뺐습니다.</p><p>국민연금공단이 운영하는 사이트가 아니며, 투자를 권유하지 않습니다. 투자 판단과 책임은 본인에게 있습니다.</p>
+<a href="https://fund.nps.or.kr/oprtprcn/ivsmprcn/getOHED0016M0.do">기금운용본부 포트폴리오</a><a href="[[tsrc]]">목표 비중 발표</a><a href="[[krurl]]">국내 보유 종목</a><a href="[[board]]">국내 대량보유 공시</a><a href="[[url]]">SEC 원문</a></div></footer>
 </body></html>

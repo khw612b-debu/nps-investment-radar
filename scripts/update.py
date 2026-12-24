@@ -3,14 +3,18 @@
   python scripts/update.py --render   저장된 자료로 화면만 다시 만든다
 환경 변수 SEC_CONTACT: SEC가 요구하는 연락처 이메일. 없으면 미국 종목 확인은 건너뛴다.
 """
-import csv, datetime as dt, html, json, os, re, statistics, sys, time, urllib.request
+import csv, datetime as dt, html, io, json, os, re, statistics, sys, time, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA, F13 = ROOT / 'data', ROOT / 'data' / '13f'
+DATA, F13, KR = ROOT / 'data', ROOT / 'data' / '13f', ROOT / 'data' / 'kr'
 CIK = '1608046'
-FUND_URL = 'https://fund.nps.or.kr/oprtprcn/ivsmprcn/getOHED0016M0.do'
+NPS = 'https://fund.nps.or.kr'
+FUND_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0016M0.do'
+KR_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0003M0.do'
+BOARD_URL = NPS + '/impa/edwmpblnt/getOHEF0001M0.do?cat=QUA'
+AGENT = 'Mozilla/5.0 (compatible; NPS-Radar)'
 ASSETS = ['국내주식', '국내채권', '해외주식', '해외채권', '대체투자', '단기자금']
 esc = html.escape
 
@@ -24,8 +28,9 @@ def save(name, obj):
     (DATA / name).write_text(json.dumps(obj, ensure_ascii=False, indent=1) + '\n', encoding='utf-8', newline='\n')
 
 
-def get(url, agent):
-    req = urllib.request.Request(url, headers={'User-Agent': agent})
+def get(url, agent, form=None):
+    data = urllib.parse.urlencode(form).encode() if form else None
+    req = urllib.request.Request(url, data=data, headers={'User-Agent': agent})
     with urllib.request.urlopen(req, timeout=60) as r:
         return r.read()
 
@@ -100,7 +105,7 @@ def parse_fund(text):
 
 
 def fetch_fund():
-    month, v = parse_fund(get(FUND_URL, 'Mozilla/5.0 (compatible; NPS-Radar)').decode('utf-8'))
+    month, v = parse_fund(get(FUND_URL, AGENT).decode('utf-8'))
     fund = load('fund.json', {})
     if month in fund and all(fund[month].get(k) == n for k, n in v.items()):
         return None
@@ -111,7 +116,95 @@ def fetch_fund():
     return month
 
 
+def parse_kr(pdf):
+    """대량보유 보고 PDF. 한 종목이 여러 번 보고했으면 마지막 것만 남긴다. {종목코드: [이름, 기준일, 지분율]}"""
+    from pypdf import PdfReader
+    text = '\n'.join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
+    rows = re.findall(r'^\s*(\d+)\s+([0-9A-Z]{6})\s+(.+?)\s+(20\d\d-\d\d-\d\d)\s+(\d+(?:\.\d+)?)\s*$', text, re.M)
+    if len(rows) < 30 or [int(r[0]) for r in rows] != list(range(1, len(rows) + 1)):
+        raise RuntimeError(f'대량보유 표를 빠짐없이 읽지 못했습니다({len(rows)}줄). 파일 양식이 바뀐 것 같습니다')
+    return {c: [n, d, float(p)] for _, c, n, d, p in sorted(rows, key=lambda r: r[3])}
+
+
+def write_kr(period, rows):
+    KR.mkdir(exist_ok=True)
+    with open(KR / f'{period}.csv', 'w', encoding='utf-8', newline='') as fp:
+        w = csv.writer(fp, lineterminator='\n')
+        w.writerow(['code', 'name', 'date', 'stake'])
+        w.writerows([c, *r] for c, r in sorted(rows.items()))
+
+
+def read_kr(period):
+    with open(KR / f'{period}.csv', encoding='utf-8', newline='') as fp:
+        return {r['code']: [r['name'], r['date'], float(r['stake'])] for r in csv.DictReader(fp)}
+
+
+def kr_periods():
+    return sorted(p.stem for p in KR.glob('*.csv'))
+
+
+def fetch_kr(since=None):
+    """기금공시 게시판에서 새 분기의 '주식 대량보유 내역'을 받는다."""
+    have = since or max(kr_periods())
+    posts = {}
+    for page in range(1, 25):
+        t = get(f'{BOARD_URL}&pageIndex={page}', AGENT).decode('utf-8')
+        found = re.findall(r"fnc_goBbsDetail\('?(\w+)'?\)[^>]*>\s*[^<]*대량보유[^<]*?(20\d\d)\.\s*(\d)\s*분기", t)
+        for sn, y, q in found:
+            posts[f'{y}-{int(q) * 3:02d}'] = sn
+        if posts and min(posts) <= have:
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError('기금공시 게시판에서 주식 대량보유 내역을 찾지 못했습니다')
+    new = sorted(p for p in posts if p > have)
+    for p in new:
+        t = get(NPS + '/impa/edwmpblnt/getOHEF0006M0.do', AGENT, {'tmpltdataSn': posts[p], 'cat': 'QUA', 'pageIndex': 1}).decode('utf-8')
+        f = re.search(r"fncAtchFileDownload\('(\w+)',\s*'(\d+)'\)", t)
+        if not f:
+            raise RuntimeError(f'{p} 대량보유 내역의 첨부파일을 찾지 못했습니다')
+        write_kr(p, parse_kr(get(f'{NPS}/fileDown.do?atchFileId={f[1]}&atchFileSn={f[2]}', AGENT)))
+        time.sleep(0.5)
+    return new
+
+
+def fetch_kr_year():
+    """해마다 3분기에 나오는 국내주식 종목별 투자 현황(연말 기준)을 받는다."""
+    t = get(KR_URL, AGENT).decode('utf-8')
+    f = {int(y): h for h, y in re.findall(r'href="(/fileDown\.do\?[^"]+)"[^>]*>\s*(20\d\d)\s*</a>', t)}
+    if not f:
+        raise RuntimeError('국내주식 종목별 파일을 찾지 못했습니다')
+    y = max(f)
+    if y <= load('kr_year.json', {'year': 0})['year']:
+        return None
+    from openpyxl import load_workbook
+    ws = load_workbook(io.BytesIO(get(NPS + html.unescape(f[y]), AGENT)), data_only=True).worksheets[0]
+    rows = [r[:5] for r in ws.iter_rows(values_only=True) if isinstance(r[0], int) and r[1]]
+    if len(rows) < 300 or not .95 < sum(r[3] or 0 for r in rows) < 1.01:
+        raise RuntimeError(f'국내주식 종목별 파일을 제대로 읽지 못했습니다({len(rows)}종목)')
+    rows.sort(key=lambda r: -r[2])
+    save('kr_year.json', {'year': y, 'count': len(rows), 'top': [[n, round(v), round(w * 100, 2), round((s or 0) * 100, 2)] for _, n, v, w, s in rows[:30]]})
+    return y
+
+
 # ---------- 분기 비교 ----------
+def kr_changes():
+    """마지막 분기에 보고한 종목마다 그 전 분기까지의 마지막 보고와 비교한다. [(이름, 변화, 지금 지분율, 이전 지분율)]"""
+    ps, last = kr_periods(), {}
+    for p in ps[:-1]:
+        last.update(read_kr(p))
+    return [(kr_name(n), round(s - last[c][2], 2), s, last[c][2]) for c, (n, _, s) in read_kr(ps[-1]).items() if c in last]
+
+
+def kr_name(n):
+    n = re.sub(r'\(주\)|㈜|\s+', ' ', n).strip()
+    for a, b in (('에이치디씨', 'HDC'), ('에이치디', 'HD'), ('지에스', 'GS'), ('에스케이', 'SK'), ('엘지', 'LG'), ('씨제이', 'CJ'), ('디엘', 'DL'),
+                 ('엘엑스', 'LX'), ('비지에프', 'BGF'), ('오씨아이', 'OCI'), ('케이씨씨', 'KCC'), ('엔에이치엔', 'NHN'), ('디엔', 'DN')):
+        if n.startswith(a):
+            return b + n[len(a):]
+    return {'현대해상화재보험': '현대해상'}.get(n, n)
+
+
 def key(name):
     n = re.sub(r'\b(NEW|DEL|INC|CORP|CORPORATION|CO|LTD|PLC|HOLDINGS?|HLDGS|THE|COM)\b|[^A-Z0-9 ]', ' ', name.upper())
     return n.replace(' ', '')
@@ -205,7 +298,7 @@ def bars(lst, unit):
 
 
 def render():
-    names, meta, fund, kr, tg = (load(f'{n}.json') for n in ('names', 'filings', 'fund', 'kr_stocks', 'targets'))
+    names, meta, fund, ky, tg = (load(f'{n}.json') for n in ('names', 'filings', 'fund', 'kr_year', 'targets'))
     ps = sorted(meta)
     cur, prev = ps[-1], ps[-2]
     rows, doubts = compare(read_13f(cur), read_13f(prev), cur)
@@ -244,7 +337,9 @@ def render():
         amount = lambda v: f'{v / 100 + 1:.0f}배' if v >= 200 else sgn(v)
         return [(nm(x), amount(g[x['c']]), 'up' if sign > 0 else 'down', before_note(x)) for x in c[:5]]
     held = [(nm(x), f'{x["v"] / T * 100:.1f}%', '', '') for x in rows[:5]]
-    krl = lambda k, c: [(n, sgn(v, 2, '%p'), c, '') for n, v in kr[k]]
+    kc = kr_changes()
+    doubts += [f'{n}의 국민연금 지분율이 {b}%에서 {s}%로 크게 바뀌었습니다' for n, d, s, b in kc if abs(d) > 10]
+    krl = lambda sign: [(n, sgn(d, 2, '%p'), 'up' if sign > 0 else 'down', f'지분 {s:.2f}%') for n, d, s, _ in sorted(kc, key=lambda x: (-sign * x[1], x[0]))[:5] if d * sign > 0]
     dv = sorted(((nm(x), (x['v'] - x['v0']) / 1e8) for x in rows if x['v'] and x['v0'] and x['f'] != 'm'), key=lambda x: -x[1])
     still = sum(abs(v) <= 1 for v in g.values()) / len(g) * 100
     big = {x['c'] for x in rows if max(x['v'], x['v0']) >= 5e7 and not x['f']}
@@ -276,13 +371,13 @@ def render():
                 k=f'{K:.3f}', f=f'{F:.3f}', kt=f'{K:,.0f}', ft=f'{F:,.0f}',
                 kc=f'{lab(m0)}보다 {sgn((K / K0 - 1) * 100)}', fc=f'{lab(m0)}보다 {sgn((F / F0 - 1) * 100)}',
                 kbg='var(--up)' if K > K0 else 'var(--down)', fbg='var(--u1)' if F > F0 else 'var(--d1)',
-                held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krb=kr['basis'],
-                krmore=items(krl('stake_up', 'up')), krless=items(krl('stake_down', 'down')),
+                held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krq=quarter(kr_periods()[-1]), kry=ky['year'], krheld=items([(n, f'{w:.1f}%', '', '') for n, _, w, _ in ky['top'][:5]]),
+                krmore=items(krl(1)), krless=items(krl(-1)),
                 still=f'{still:.0f}', flip=f'<li>두 분기 모두 크게 움직인 {flip}은 방향이 서로 반대였습니다. 한 분기 변화만 보고 판단하기는 어렵습니다.</li>' if flip else '', filed=day(meta[cur]['filed']), qend=day(cur),
                 year=tg['year'], target=target, tsrc=tg['source'],
-                krbars=bars(kr['value_change'], '조 원'), usbars=bars(dv[:3] + dv[-3:], '억 달러'),
-                ustot=f'{T / 1e8:,.0f}억 달러, 지난 분기보다 {sgn((T / T0 - 1) * 100)}', ktot=f'{K:.1f}조 원, {lab(m0)}보다 {sgn(K - K0, 0, "조 원")}',
-                url=meta[cur]['url'], krsrc=kr['source'])
+                usbars=bars(dv[:3] + dv[-3:], '억 달러'),
+                ustot=f'{T / 1e8:,.0f}억 달러, 지난 분기보다 {sgn((T / T0 - 1) * 100)}',
+                url=meta[cur]['url'], krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'))
     (ROOT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
     return doubts
 
@@ -309,9 +404,16 @@ def main():
             doubts += [f'{a}이 {now[a] / last[a] - 1:+.0%} 바뀌었습니다' for a in ('국내주식', '해외주식') if abs(now[a] / last[a] - 1) > .25]
     except Exception as e:
         errors.append(f'국민연금: {type(e).__name__}: {e}')
+    newkr = False
+    for name, fn in (('국내 지분율', lambda: [f'{quarter(p)} 국내 지분율' for p in fetch_kr()]),
+                     ('국내 보유 종목', lambda: [f'{y}년 말 국내 보유 종목' for y in [fetch_kr_year()] if y])):
+        try:
+            n = fn(); news += n; newkr = newkr or bool(n)
+        except Exception as e:
+            errors.append(f'{name}: {type(e).__name__}: {e}')
     if news:
         d = render()
-        doubts += d if new13 else []
+        doubts += d if new13 or newkr else []
     month = dt.date.today().strftime('%Y-%m')  # 60일 동안 변화가 없으면 GitHub가 예약을 멈추므로 달마다 기록
     if load('last_check.json') != month and not errors:
         save('last_check.json', month)
