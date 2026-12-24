@@ -1,4 +1,24 @@
 {
+ "2024-12-31": {
+  "filed": "2025-02-05",
+  "url": "https://www.sec.gov/Archives/edgar/data/1608046/000160804625000001/xslForm13F_X02/244Q4.xml"
+ },
+ "2025-03-31": {
+  "filed": "2025-05-13",
+  "url": "https://www.sec.gov/Archives/edgar/data/1608046/000160804625000007/xslForm13F_X02/20251q.xml"
+ },
+ "2025-06-30": {
+  "filed": "2025-08-08",
+  "url": "https://www.sec.gov/Archives/edgar/data/1608046/000160804625000017/xslForm13F_X02/rere2q2025.xml"
+ },
+ "2025-09-30": {
+  "filed": "2025-11-04",
+  "url": "https://www.sec.gov/Archives/edgar/data/1608046/000160804625000018/xslForm13F_X02/20253q.xml"
+ },
+ "2025-12-31": {
+  "filed": "2026-02-10",
+  "url": "https://www.sec.gov/Archives/edgar/data/1608046/000160804626000001/xslForm13F_X02/4q25v2.xml"
+ },
  "2026-03-31": {
   "filed": "2026-05-12",
   "url": "https://www.sec.gov/Archives/edgar/data/1608046/000119312526217663/xslForm13F_X02/53310.xml"
