@@ -92,7 +92,7 @@ function usd(n){const a=Math.abs(n);return a>=1e8?(a/1e8).toLocaleString('ko-KR'
 const sg=n=>(n>0?'+':n<0?'−':''),pct=(n,d=1)=>n===null?'':(Math.abs(n)<.5/10**d?'0':sg(n)+Math.abs(n).toFixed(d))+'%',cls=n=>n===null?'':n>0?'up':n<0?'down':'';
 const w=x=>x.v/T*100;
 {const q=D.reduce((a,x)=>a+(x.qe||0),0),d=T-T0;const c=D.filter(x=>x.ds!==null&&x.v0>=3e7&&!x.f).sort((a,b)=>b.ds-a.ds),U=c[0],L=c[c.length-1],N=D.filter(x=>!x.v0).sort((a,b)=>b.v-a.v)[0],top5=live.slice(0,5).reduce((a,x)=>a+x.v,0)/T*100;
- $('sum').innerHTML=[`석 달 새 <b>${usd(d)} 달러(${(d/T0*100).toFixed(1)}%)</b> 늘었고, 대부분 주가가 오른 덕입니다.`,`상위 5종목(${live.slice(0,5).map(x=>esc(x.nm)).join(', ')})이 <b>${top5.toFixed(0)}%</b>를 차지합니다.`,`주식 수는 ${esc(U.nm)}을 가장 많이 늘리고(${pct(U.ds)}), ${esc(L.nm)}를 가장 많이 줄였습니다(${pct(L.ds)}). 새 종목 중에는 ${esc(N.nm)}가 가장 큽니다.`].map(s=>`<li>${s}</li>`).join('')}
+ $('sum').innerHTML=[`석 달 새 <b>${usd(d)} 달러(${Math.abs(d/T0*100).toFixed(1)}%)</b> ${d>0?'늘었습니다':'줄었습니다'}. 사고판 영향은 ${sg(q)}${usd(q)} 달러, 주가 영향은 ${sg(d-q)}${usd(d-q)} 달러입니다.`,`상위 5종목(${live.slice(0,5).map(x=>esc(x.nm)).join(', ')})이 <b>${top5.toFixed(0)}%</b>를 차지합니다.`,`주식 수를 가장 많이 늘린 종목은 ${esc(U.nm)}(${pct(U.ds)}), 가장 많이 줄인 종목은 ${esc(L.nm)}(${pct(L.ds)})입니다.${N?` 새 종목 중 가장 큰 것은 ${esc(N.nm)}입니다.`:''}`].map(s=>`<li>${s}</li>`).join('')}
 // 지도
 const B={v:[3,15],s:[1,5]};let mode='v';
 const bin=x=>{const n=mode==='v'?x.dv:x.ds,[a,b]=B[mode];return n===null?0:n>=b?2:n>=a?1:n<=-b?-2:n<=-a?-1:0};

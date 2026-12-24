@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA, F13, KR = ROOT / 'data', ROOT / 'data' / '13f', ROOT / 'data' / 'kr'
+DATA, F13, KR, KRY = ROOT / 'data', ROOT / 'data' / '13f', ROOT / 'data' / 'kr', ROOT / 'data' / 'kr_year'
 CIK = '1608046'
 NPS = 'https://fund.nps.or.kr'
 FUND_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0016M0.do'
@@ -174,17 +174,25 @@ def fetch_kr_year():
     f = {int(y): h for h, y in re.findall(r'href="(/fileDown\.do\?[^"]+)"[^>]*>\s*(20\d\d)\s*</a>', t)}
     if not f:
         raise RuntimeError('국내주식 종목별 파일을 찾지 못했습니다')
-    y = max(f)
-    if y <= load('kr_year.json', {'year': 0})['year']:
-        return None
+    KRY.mkdir(exist_ok=True)
+    new = [y for y in sorted(f)[-2:] if not (KRY / f'{y}.csv').exists()]  # 1년 전과 비교하려고 두 해치를 둔다
     from openpyxl import load_workbook
-    ws = load_workbook(io.BytesIO(get(NPS + html.unescape(f[y]), AGENT)), data_only=True).worksheets[0]
-    rows = [r[:5] for r in ws.iter_rows(values_only=True) if isinstance(r[0], int) and r[1]]
-    if len(rows) < 300 or not .95 < sum(r[3] or 0 for r in rows) < 1.01:
-        raise RuntimeError(f'국내주식 종목별 파일을 제대로 읽지 못했습니다({len(rows)}종목)')
-    rows.sort(key=lambda r: -r[2])
-    save('kr_year.json', {'year': y, 'count': len(rows), 'top': [[n, round(v), round(w * 100, 2), round((s or 0) * 100, 2)] for _, n, v, w, s in rows[:30]]})
-    return y
+    for y in new:
+        ws = load_workbook(io.BytesIO(get(NPS + html.unescape(f[y]), AGENT)), data_only=True).worksheets[0]
+        rows = [r[1:5] for r in ws.iter_rows(values_only=True) if isinstance(r[0], int) and r[1]]
+        if len(rows) < 300 or not .95 < sum(r[2] or 0 for r in rows) < 1.01 or len({r[0] for r in rows}) != len(rows):
+            raise RuntimeError(f'국내주식 종목별 파일을 제대로 읽지 못했습니다({len(rows)}종목)')
+        with open(KRY / f'{y}.csv', 'w', encoding='utf-8', newline='') as fp:
+            w = csv.writer(fp, lineterminator='\n')
+            w.writerow(['name', 'eok', 'weight', 'stake'])
+            w.writerows([n.strip(), round(v or 0, 1), round((g or 0) * 100, 3), round((s or 0) * 100, 2)] for n, v, g, s in sorted(rows, key=lambda r: -(r[1] or 0)))
+        time.sleep(0.5)
+    return new
+
+
+def read_kr_year(y):
+    with open(KRY / f'{y}.csv', encoding='utf-8', newline='') as fp:
+        return [[r['name'], float(r['eok']), float(r['weight']), float(r['stake'])] for r in csv.DictReader(fp)]
 
 
 # ---------- 분기 비교 ----------
@@ -298,7 +306,8 @@ def bars(lst, unit):
 
 
 def render():
-    names, meta, fund, ky, tg = (load(f'{n}.json') for n in ('names', 'filings', 'fund', 'kr_year', 'targets'))
+    names, meta, fund, tg = (load(f'{n}.json') for n in ('names', 'filings', 'fund', 'targets'))
+    y1 = max(int(p.stem) for p in KRY.glob('*.csv')); hold = read_kr_year(y1)
     ps = sorted(meta)
     cur, prev = ps[-1], ps[-2]
     rows, doubts = compare(read_13f(cur), read_13f(prev), cur)
@@ -371,15 +380,28 @@ def render():
                 k=f'{K:.3f}', f=f'{F:.3f}', kt=f'{K:,.0f}', ft=f'{F:,.0f}',
                 kc=f'{lab(m0)}보다 {sgn((K / K0 - 1) * 100)}', fc=f'{lab(m0)}보다 {sgn((F / F0 - 1) * 100)}',
                 kbg='var(--up)' if K > K0 else 'var(--down)', fbg='var(--u1)' if F > F0 else 'var(--d1)',
-                held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krq=quarter(kr_periods()[-1]), kry=ky['year'], krheld=items([(n, f'{w:.1f}%', '', '') for n, _, w, _ in ky['top'][:5]]),
+                held=items(held), more=items(moved(1)) , less=items(moved(-1)), usq=quarter(cur), krq=quarter(kr_periods()[-1]), kry=y1, krheld=items([(n, f'{w:.1f}%', '', '') for n, _, w, _ in hold[:5]]),
                 krmore=items(krl(1)), krless=items(krl(-1)),
                 still=f'{still:.0f}', flip=f'<li>두 분기 모두 크게 움직인 {flip}은 방향이 서로 반대였습니다. 한 분기 변화만 보고 판단하기는 어렵습니다.</li>' if flip else '', filed=day(meta[cur]['filed']), qend=day(cur),
                 year=tg['year'], target=target, tsrc=tg['source'],
                 usbars=bars(dv[:3] + dv[-3:], '억 달러'),
                 ustot=f'{T / 1e8:,.0f}억 달러, 지난 분기보다 {sgn((T / T0 - 1) * 100)}',
                 url=meta[cur]['url'], krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'))
+    render_kr(y1, hold, kc)
     (ROOT / 'index.html').write_text(page, encoding='utf-8', newline='\n')
     return doubts
+
+
+def render_kr(y1, hold, changes):
+    before = {r[0]: r[3] for r in read_kr_year(y1 - 1)}
+    P = kr_periods()
+    known = {c: v for p in P[:-1] for c, v in read_kr(p).items()}
+    reports = [[kr_name(n), c, d, s, known[c][2] if c in known else None, known[c][1] if c in known else ''] for c, (n, d, s) in read_kr(P[-1]).items()]
+    dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    page = fill((ROOT / 'templates/kr.html').read_text(encoding='utf-8'), year=y1, year0=y1 - 1, count=f'{len(hold):,}', total=f'{sum(r[1] for r in hold) / 1e4:,.0f}',
+                quarter=quarter(P[-1]), reports=len(reports), krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'),
+                hold=dump([[*r, before.get(r[0])] for r in hold]), rep=dump(reports))
+    (ROOT / 'kr.html').write_text(page, encoding='utf-8', newline='\n')
 
 
 def main():
@@ -406,7 +428,7 @@ def main():
         errors.append(f'국민연금: {type(e).__name__}: {e}')
     newkr = False
     for name, fn in (('국내 지분율', lambda: [f'{quarter(p)} 국내 지분율' for p in fetch_kr()]),
-                     ('국내 보유 종목', lambda: [f'{y}년 말 국내 보유 종목' for y in [fetch_kr_year()] if y])):
+                     ('국내 보유 종목', lambda: [f'{y}년 말 국내 보유 종목' for y in fetch_kr_year()])):
         try:
             n = fn(); news += n; newkr = newkr or bool(n)
         except Exception as e:
