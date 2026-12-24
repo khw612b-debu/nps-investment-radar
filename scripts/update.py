@@ -16,6 +16,7 @@ KR_URL = NPS + '/oprtprcn/ivsmprcn/getOHED0003M0.do'
 BOARD_URL = NPS + '/impa/edwmpblnt/getOHEF0001M0.do?cat=QUA'
 MEET_URL = NPS + '/impa/edwmpblnt/getOHEF0011M0.do?menuId=MN24000637'
 AGENT = 'Mozilla/5.0 (compatible; NPS-Radar)'
+QUARTERS = 8
 ASSETS = ['국내주식', '국내채권', '해외주식', '해외채권', '대체투자', '단기자금']
 esc = html.escape
 
@@ -58,9 +59,9 @@ def fetch_13f(contact):
     agent = f'NPS-Radar {contact}'
     f = json.loads(get(f'https://data.sec.gov/submissions/CIK{CIK.zfill(10)}.json', agent))['filings']['recent']
     meta, added = load('filings.json', {}), []
-    have = max(meta) if meta else ''
+    want = sorted({p for form, p in zip(f['form'], f['reportDate']) if form == '13F-HR'})[-QUARTERS:]  # 추이용으로 지난 분기도 채운다
     for form, acc, period, filed in zip(f['form'], f['accessionNumber'], f['reportDate'], f['filingDate']):
-        if form != '13F-HR' or period <= have or period in added:
+        if form != '13F-HR' or period not in want or period in meta:
             continue
         base = f'https://www.sec.gov/Archives/edgar/data/{CIK}/{acc.replace("-", "")}/'
         time.sleep(0.5)
@@ -178,12 +179,16 @@ def fetch_kr_year():
     if not f:
         raise RuntimeError('국내주식 종목별 파일을 찾지 못했습니다')
     KRY.mkdir(exist_ok=True)
-    new = [y for y in sorted(f)[-2:] if not (KRY / f'{y}.csv').exists()]  # 1년 전과 비교하려고 두 해치를 둔다
+    new = [y for y in sorted(f)[-5:] if not (KRY / f'{y}.csv').exists()]
     from openpyxl import load_workbook
     for y in new:
         ws = load_workbook(io.BytesIO(get(NPS + html.unescape(f[y]), AGENT)), data_only=True).worksheets[0]
-        rows = [r[1:5] for r in ws.iter_rows(values_only=True) if isinstance(r[0], int) and r[1]]
-        if len(rows) < 300 or not .95 < sum(r[2] or 0 for r in rows) < 1.01 or len({r[0] for r in rows}) != len(rows):
+        # 해마다 표기가 다르다: 0.0753, '7.28%', 제목이 '지분율(%)'이고 8.52
+        num = lambda x: float(x.strip().rstrip('%')) / 100 if isinstance(x, str) else x or 0
+        body = list(ws.iter_rows(values_only=True))
+        unit = 100 if any(r[4] and '지분율(%)' in str(r[4]).replace(' ', '') for r in body[:12]) else 1
+        rows = [(r[1], r[2], num(r[3]), num(r[4]) / (1 if isinstance(r[4], str) else unit)) for r in body if isinstance(r[0], int) and r[1]]
+        if len(rows) < 300 or not .95 < sum(r[2] or 0 for r in rows) < 1.01 or len({r[0] for r in rows}) != len(rows) or not .05 < max(r[3] for r in rows) < .3:
             raise RuntimeError(f'국내주식 종목별 파일을 제대로 읽지 못했습니다({len(rows)}종목)')
         with open(KRY / f'{y}.csv', 'w', encoding='utf-8', newline='') as fp:
             w = csv.writer(fp, lineterminator='\n')
@@ -273,7 +278,8 @@ def key(name):
 
 
 def compare(cur, old, period):
-    """[{c,n,v,s,v0,s0,f}] f: s=분할 추정, c=종목코드 변경, m=합병 등으로 비교 불가"""
+    """[{c,n,v,s,v0,s0,f,o,k}] f: s=분할 추정, c=종목코드 변경, m=합병 등으로 비교 불가. o=지난 분기 종목코드, k=분할 배수"""
+    was = {}
     old, over = dict(old), load('overrides.json', {}).get(period, {})
     new = [c for c in cur if c not in old]
     gone = {key(old[c][0]): c for c in old if c not in cur}
@@ -281,7 +287,7 @@ def compare(cur, old, period):
     for c in new:
         o = gone.get(key(cur[c][0]))
         if o and o in old and .5 < cur[c][2] / old[o][2] < 2:
-            old[c] = old.pop(o); flag[c] = 'c'
+            old[c] = old.pop(o); flag[c] = 'c'; was[c] = o
     for c, v in over.items():
         flag[c] = v['f']
         for o in v.get('absorbs', []):
@@ -291,7 +297,7 @@ def compare(cur, old, period):
     for c in {**cur, **old}:
         n, v, s = cur.get(c, (old.get(c, [''])[0], 0, 0))
         _, v0, s0 = old.get(c, ('', 0, 0))
-        f = flag.get(c, '')
+        f, split = flag.get(c, ''), 1
         if s and s0 and f != 'm':
             r, p = s / s0, (v / s) / (v0 / s0)
             k = round(r) if r >= 1.9 else 1 / round(1 / r) if r <= .53 else 1
@@ -299,10 +305,10 @@ def compare(cur, old, period):
             opposite = p < .75 if k > 1 else p > 1.33
             if k != 1 and opposite and .4 < p * k < 2.5:
                 if abs(r / k - 1) < .06:
-                    s0, f = round(s0 * k), 's'
+                    s0, f, split = round(s0 * k), 's', k
                 elif max(v, v0) >= 5e7:
                     f = 'm'; doubts.append(f'{n}: 주식 수가 {r:.2f}배, 주가가 {p:.2f}배로 바뀌었습니다. 분할과 매매가 섞였는지 확인해 주세요')
-        out.append(dict(c=c, n=n, v=v, s=s, v0=v0, s0=0 if f == 'm' else s0, f=f))
+        out.append(dict(c=c, n=n, v=v, s=s, v0=v0, s0=0 if f == 'm' else s0, f=f, o=was.get(c, c), k=split))
     out.sort(key=lambda x: (-x['v'], -x['v0'], x['c']))
     t, t0 = sum(x['v'] for x in out), sum(x['v0'] for x in out)
     if abs(t / t0 - 1) > .3:
@@ -310,6 +316,24 @@ def compare(cur, old, period):
     if abs(len(cur) / len(old) - 1) > .15:
         doubts.append(f'종목 수가 {len(old)}개에서 {len(cur)}개로 바뀌었습니다')
     return out, doubts
+
+
+def us_history(ps):
+    """종목마다 분기별 주식 수를 지금 기준(분할 반영)으로 맞춘다. 합병 전처럼 비교할 수 없으면 None"""
+    data = {p: read_13f(p) for p in ps}
+    steps = [{x['c']: x for x in compare(data[b], data[a], b)[0]} for a, b in zip(ps, ps[1:])]
+    out = {}
+    for c0 in {**data[ps[-1]], **data[ps[-2]]}:
+        c, k, h = c0, 1, [data[ps[-1]].get(c0, ('', 0, 0))[2]]
+        for p, step in zip(ps[-2::-1], steps[::-1]):
+            x = step.get(c)
+            if h[0] is None or (x and x['f'] == 'm'):
+                h.insert(0, None); continue
+            if x:
+                c, k = x['o'], k * x['k']
+            h.insert(0, round(data[p].get(c, ('', 0, 0))[2] * k))
+        out[c0] = h
+    return out
 
 
 def growth(rows):
@@ -373,7 +397,9 @@ def render():
     medb = statistics.median(before.values()) if before else 0
 
     # 자세히 보기 화면
-    D = [[x['c'], title(x['n']), *(names.get(x['c']) or ['', '']), x['v'], x['s'], x['v0'], x['s0'], x['f']] for x in rows]
+    hp = ps[-QUARTERS:]
+    hist = us_history(hp)
+    D = [[x['c'], title(x['n']), *(names.get(x['c']) or ['', '']), x['v'], x['s'], x['v0'], x['s0'], x['f'], hist.get(x['c'], [])] for x in rows]
     notes = []
     for f, msg in (('s', '주식 수가 배수로 바뀌고 주가가 그만큼 움직여 주식분할로 보입니다. 분할을 반영해 비교했습니다.'),
                    ('c', '종목코드(CUSIP)가 바뀌었습니다. 새로 사거나 모두 판 것이 아니어서 같은 종목으로 이어 붙였습니다.'),
@@ -384,7 +410,7 @@ def render():
     us = fill((ROOT / 'templates/us.html').read_text(encoding='utf-8'),
               quarter=quarter(cur), filed=day(meta[cur]['filed']), total=f'{T / 1e8:,.0f}', count=sum(x['v'] > 0 for x in rows),
               notes=''.join(notes) or '<dd>이번 분기에는 없습니다.</dd>', url=meta[cur]['url'], url0=meta[prev]['url'],
-              label=quarter(cur), label0=quarter(prev),
+              label=quarter(cur), label0=quarter(prev), quarters=json.dumps([quarter(p) for p in hp], ensure_ascii=False),
               data=json.dumps(D, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/'))
     (ROOT / 'us.html').write_text(us, encoding='utf-8', newline='\n')
 
@@ -450,14 +476,18 @@ def render():
 
 
 def render_kr(y1, hold, changes):
-    before = {r[0]: r[3] for r in read_kr_year(y1 - 1)}
+    ys = sorted(int(p.stem) for p in KRY.glob('*.csv'))[-5:]
+    years = [{r[0]: r[3] for r in read_kr_year(y)} for y in ys]
+    before = years[-2]
     P = kr_periods()
     known = {c: v for p in P[:-1] for c, v in read_kr(p).items()}
-    reports = [[kr_name(n), c, d, s, known[c][2] if c in known else None, known[c][1] if c in known else ''] for c, (n, d, s) in read_kr(P[-1]).items()]
+    each = [read_kr(p) for p in P[-QUARTERS - 1:]]
+    reports = [[kr_name(n), c, d, s, known[c][2] if c in known else None, known[c][1] if c in known else '', [q[c][2] if c in q else None for q in each]] for c, (n, d, s) in read_kr(P[-1]).items()]
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     page = fill((ROOT / 'templates/kr.html').read_text(encoding='utf-8'), year=y1, year0=y1 - 1, count=f'{len(hold):,}', total=f'{sum(r[1] for r in hold) / 1e4:,.0f}',
                 quarter=quarter(P[-1]), reports=len(reports), krurl=KR_URL, board=BOARD_URL.replace('&', '&amp;'),
-                hold=dump([[*r, before.get(r[0])] for r in hold]), rep=dump(reports))
+                hold=dump([[*r, before.get(r[0]), [y.get(r[0]) for y in years]] for r in hold]), rep=dump(reports),
+                years=dump([f'{y}년 말' for y in ys]), quarters=dump([quarter(p) for p in P[-QUARTERS - 1:]]))
     (ROOT / 'kr.html').write_text(page, encoding='utf-8', newline='\n')
 
 
